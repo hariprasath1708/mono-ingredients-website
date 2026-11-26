@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 import {
   Building2,
   ChevronDown,
+  Leaf,
   Mail,
   MessageSquare,
   Phone,
@@ -74,31 +75,28 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
   function validate(): FieldErrors {
     const next: FieldErrors = {};
     const fullNameError = required(form.fullName, "Full name");
-    const companyError = required(form.companyName, "Company name");
     const emailRequired = required(form.businessEmail, "Business email");
-    const phoneRequired = required(form.phoneNumber, "Phone number");
-    const enquiryError = required(form.enquiryType, "Enquiry type");
     const messageError = required(form.message, "Message");
 
     if (fullNameError) next.fullName = fullNameError;
-    if (companyError) next.companyName = companyError;
     if (emailRequired) next.businessEmail = emailRequired;
     else if (!isValidEmail(form.businessEmail)) {
       next.businessEmail = "Enter a valid business email address.";
     }
-    if (phoneRequired) next.phoneNumber = phoneRequired;
-    else if (!isValidPhone(form.phoneNumber)) {
+    if (form.phoneNumber.trim() && !isValidPhone(form.phoneNumber)) {
       next.phoneNumber = "Enter a valid phone number.";
     }
-    if (enquiryError) next.enquiryType = enquiryError;
     if (messageError) next.message = messageError;
+    else if (form.message.trim().length < 10) {
+      next.message = "Please provide a bit more detail (at least 10 characters).";
+    }
     return next;
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Static GitHub Pages export has no /api/contact backend.
-    // Do not fake success; keep client validation available for review.
+    if (status === "loading") return;
+
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -107,10 +105,71 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
       return;
     }
 
-    setStatus("error");
-    setFeedback(
-      "Online enquiry submission is temporarily unavailable on this static website. Please email info@monoingredients.com directly with your requirements.",
-    );
+    setStatus("loading");
+    setFeedback("");
+
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: form.fullName.trim(),
+          email: form.businessEmail.trim(),
+          company: form.companyName.trim(),
+          phone: form.phoneNumber.trim(),
+          enquiryType: form.enquiryType.trim(),
+          productInterest: form.ingredientRequired.trim(),
+          message: form.message.trim(),
+          website: form.website,
+        }),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+        fieldErrors?: Record<string, string> | null;
+      } | null;
+
+      if (!response.ok || !data?.ok) {
+        const mapped: FieldErrors = {};
+        if (data?.fieldErrors) {
+          if (data.fieldErrors.name) mapped.fullName = data.fieldErrors.name;
+          if (data.fieldErrors.email) mapped.businessEmail = data.fieldErrors.email;
+          if (data.fieldErrors.company) mapped.companyName = data.fieldErrors.company;
+          if (data.fieldErrors.phone) mapped.phoneNumber = data.fieldErrors.phone;
+          if (data.fieldErrors.enquiryType) mapped.enquiryType = data.fieldErrors.enquiryType;
+          if (data.fieldErrors.productInterest) {
+            mapped.ingredientRequired = data.fieldErrors.productInterest;
+          }
+          if (data.fieldErrors.message) mapped.message = data.fieldErrors.message;
+        }
+        setErrors(mapped);
+        setStatus("error");
+        setFeedback(
+          data?.error ||
+            "We could not send your enquiry. Please try again or email info@monoingredients.com.",
+        );
+        return;
+      }
+
+      setErrors({});
+      setStatus("success");
+      setFeedback(
+        data.message ||
+          "Thank you. Your enquiry has been sent successfully. Our team will reply shortly.",
+      );
+      setForm({
+        ...empty,
+        ingredientRequired: presetProduct,
+        enquiryType: presetProduct ? "Product Availability" : "",
+      });
+    } catch {
+      setStatus("error");
+      setFeedback(
+        "Network error while sending your enquiry. Please check your connection and try again.",
+      );
+    }
   }
 
   return (
@@ -119,20 +178,6 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
       onSubmit={onSubmit}
       noValidate
     >
-      <div
-        className="form-status form-status-error md:col-span-2"
-        role="status"
-      >
-        Online enquiry submission is temporarily unavailable. Please email{" "}
-        <a
-          href="mailto:info@monoingredients.com"
-          className="font-medium underline-offset-2 hover:underline"
-        >
-          info@monoingredients.com
-        </a>{" "}
-        directly. Form fields below are for reference only.
-      </div>
-
       {presetProduct ? (
         <div className="rounded-[0.9rem] border border-amber/35 bg-ivory px-4 py-3 text-sm text-charcoal md:col-span-2">
           Product context: <strong>{presetProduct}</strong>
@@ -155,6 +200,7 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
             onChange={(e) => update("fullName", e.target.value)}
             autoComplete="name"
             required
+            disabled={status === "loading"}
           />
         </div>
         {errors.fullName ? <p className="field-error">{errors.fullName}</p> : null}
@@ -177,6 +223,7 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
             onChange={(e) => update("businessEmail", e.target.value)}
             autoComplete="email"
             required
+            disabled={status === "loading"}
           />
         </div>
         {errors.businessEmail ? (
@@ -186,7 +233,7 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
 
       <div>
         <label className="field-label" htmlFor="contact-company-name">
-          Company Name <span aria-hidden>*</span>
+          Company Name
         </label>
         <div className="relative">
           <Building2
@@ -199,7 +246,7 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
             value={form.companyName}
             onChange={(e) => update("companyName", e.target.value)}
             autoComplete="organization"
-            required
+            disabled={status === "loading"}
           />
         </div>
         {errors.companyName ? (
@@ -209,7 +256,7 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
 
       <div>
         <label className="field-label" htmlFor="contact-phone-number">
-          Phone Number <span aria-hidden>*</span>
+          Phone Number
         </label>
         <div className="relative">
           <Phone
@@ -223,7 +270,7 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
             value={form.phoneNumber}
             onChange={(e) => update("phoneNumber", e.target.value)}
             autoComplete="tel"
-            required
+            disabled={status === "loading"}
           />
         </div>
         {errors.phoneNumber ? (
@@ -231,9 +278,9 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
         ) : null}
       </div>
 
-      <div className="md:col-span-2">
+      <div>
         <label className="field-label" htmlFor="contact-enquiry-type">
-          Subject / Enquiry Type <span aria-hidden>*</span>
+          Enquiry Type
         </label>
         <div className="relative">
           <select
@@ -241,11 +288,9 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
             className="select-field appearance-none !pr-11"
             value={form.enquiryType}
             onChange={(e) => update("enquiryType", e.target.value)}
-            required
+            disabled={status === "loading"}
           >
-            <option value="" disabled>
-              Select enquiry type
-            </option>
+            <option value="">Select enquiry type</option>
             {enquiryTypes.map((item) => (
               <option key={item} value={item}>
                 {item}
@@ -259,6 +304,29 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
         </div>
         {errors.enquiryType ? (
           <p className="field-error">{errors.enquiryType}</p>
+        ) : null}
+      </div>
+
+      <div>
+        <label className="field-label" htmlFor="contact-product-interest">
+          Product / Ingredient Interest
+        </label>
+        <div className="relative">
+          <Leaf
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-amber"
+            aria-hidden
+          />
+          <input
+            id="contact-product-interest"
+            className="input-field !pl-11"
+            value={form.ingredientRequired}
+            onChange={(e) => update("ingredientRequired", e.target.value)}
+            placeholder="e.g. Guar gum, Curcumin 95%"
+            disabled={status === "loading"}
+          />
+        </div>
+        {errors.ingredientRequired ? (
+          <p className="field-error">{errors.ingredientRequired}</p>
         ) : null}
       </div>
 
@@ -278,6 +346,7 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
             onChange={(e) => update("message", e.target.value)}
             placeholder="Share your requirements, application details or questions."
             required
+            disabled={status === "loading"}
           />
         </div>
         {errors.message ? <p className="field-error">{errors.message}</p> : null}
@@ -309,11 +378,11 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
         <Button
           type="submit"
           variant="primary"
-          disabled
+          disabled={status === "loading"}
           showArrow={false}
           className="min-w-[12rem]"
         >
-          Submission unavailable
+          {status === "loading" ? "Sending…" : "Send Enquiry"}
         </Button>
         <p className="flex max-w-sm items-start gap-2 text-xs leading-relaxed text-muted md:text-right md:text-[0.8125rem]">
           <ShieldCheck

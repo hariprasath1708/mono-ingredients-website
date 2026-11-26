@@ -3,6 +3,7 @@
 import { FormEvent, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Briefcase,
   ChevronDown,
   Mail,
   MessageSquare,
@@ -25,6 +26,7 @@ type FormState = {
   email: string;
   phone: string;
   positionOfInterest: string;
+  experience: string;
   message: string;
   website: string;
 };
@@ -38,6 +40,7 @@ const empty: FormState = {
   email: "",
   phone: "",
   positionOfInterest: "",
+  experience: "",
   message: "",
   website: "",
 };
@@ -49,6 +52,14 @@ const positionOptions = [
   "Operations & Logistics Coordination",
   "Marketing & Communications",
   "General / Open Application",
+] as const;
+
+const experienceOptions = [
+  "Fresher / Entry level",
+  "1–2 years",
+  "3–5 years",
+  "6–10 years",
+  "10+ years",
 ] as const;
 
 export function CareersForm() {
@@ -87,6 +98,7 @@ export function CareersForm() {
       form.positionOfInterest,
       "Position of interest",
     );
+    const coverError = required(form.message, "Cover letter / message");
 
     if (nameError) next.fullName = nameError;
     if (emailRequired) next.email = emailRequired;
@@ -94,6 +106,10 @@ export function CareersForm() {
     if (phoneRequired) next.phone = phoneRequired;
     else if (!isValidPhone(form.phone)) next.phone = "Enter a valid phone number.";
     if (positionError) next.positionOfInterest = positionError;
+    if (coverError) next.message = coverError;
+    else if (form.message.trim().length < 20) {
+      next.message = "Please share a bit more detail (at least 20 characters).";
+    }
     if (!resume) next.resume = "Please upload your resume.";
     else {
       const resumeError = isAllowedResume(resume);
@@ -107,8 +123,8 @@ export function CareersForm() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Static GitHub Pages export has no /api/careers backend.
-    // Do not fake success; keep client validation available for review.
+    if (status === "loading") return;
+
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -117,28 +133,78 @@ export function CareersForm() {
       return;
     }
 
-    setStatus("error");
-    setMessage(
-      "Online application submission is temporarily unavailable on this static website. Please email info@monoingredients.com with your resume attached.",
-    );
+    setStatus("loading");
+    setMessage("");
+
+    try {
+      const payload = new FormData();
+      payload.append("name", form.fullName.trim());
+      payload.append("email", form.email.trim());
+      payload.append("phone", form.phone.trim());
+      payload.append("position", form.positionOfInterest.trim());
+      payload.append("experience", form.experience.trim());
+      payload.append("coverLetter", form.message.trim());
+      payload.append("website", form.website);
+      if (resume) payload.append("resume", resume);
+
+      const response = await fetch("/api/careers", {
+        method: "POST",
+        body: payload,
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+        fieldErrors?: Record<string, string> | null;
+      } | null;
+
+      if (!response.ok || !data?.ok) {
+        const mapped: FieldErrors = {};
+        if (data?.fieldErrors) {
+          if (data.fieldErrors.name) mapped.fullName = data.fieldErrors.name;
+          if (data.fieldErrors.email) mapped.email = data.fieldErrors.email;
+          if (data.fieldErrors.phone) mapped.phone = data.fieldErrors.phone;
+          if (data.fieldErrors.position) {
+            mapped.positionOfInterest = data.fieldErrors.position;
+          }
+          if (data.fieldErrors.experience) {
+            mapped.experience = data.fieldErrors.experience;
+          }
+          if (data.fieldErrors.coverLetter) {
+            mapped.message = data.fieldErrors.coverLetter;
+          }
+          if (data.fieldErrors.resume) mapped.resume = data.fieldErrors.resume;
+        }
+        setErrors(mapped);
+        setStatus("error");
+        setMessage(
+          data?.error ||
+            "We could not send your application. Please try again or email info@monoingredients.com.",
+        );
+        return;
+      }
+
+      setErrors({});
+      setStatus("success");
+      setMessage(
+        data.message ||
+          "Thank you. Your application has been sent successfully. Our team will be in touch.",
+      );
+      setForm(empty);
+      setResume(null);
+      setPrivacy(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    } catch {
+      setStatus("error");
+      setMessage(
+        "Network error while sending your application. Please check your connection and try again.",
+      );
+    }
   }
 
   return (
     <form className="grid gap-4 md:grid-cols-2 md:gap-5" onSubmit={onSubmit} noValidate>
-      <div
-        className="form-status form-status-error md:col-span-2"
-        role="status"
-      >
-        Online application submission is temporarily unavailable. Please email{" "}
-        <a
-          href="mailto:info@monoingredients.com"
-          className="font-medium underline-offset-2 hover:underline"
-        >
-          info@monoingredients.com
-        </a>{" "}
-        with your resume attached. Form fields below are for reference only.
-      </div>
-
       <div>
         <label className="field-label" htmlFor="career-full-name">
           Full Name <span aria-hidden>*</span>
@@ -156,6 +222,7 @@ export function CareersForm() {
             autoComplete="name"
             placeholder="Your full name"
             required
+            disabled={status === "loading"}
           />
         </div>
         {errors.fullName ? <p className="field-error">{errors.fullName}</p> : null}
@@ -179,6 +246,7 @@ export function CareersForm() {
             autoComplete="email"
             placeholder="you@company.com"
             required
+            disabled={status === "loading"}
           />
         </div>
         {errors.email ? <p className="field-error">{errors.email}</p> : null}
@@ -186,7 +254,7 @@ export function CareersForm() {
 
       <div>
         <label className="field-label" htmlFor="career-phone">
-          Phone <span aria-hidden>*</span>
+          Phone Number <span aria-hidden>*</span>
         </label>
         <div className="relative">
           <Phone
@@ -202,6 +270,7 @@ export function CareersForm() {
             autoComplete="tel"
             placeholder="+91 …"
             required
+            disabled={status === "loading"}
           />
         </div>
         {errors.phone ? <p className="field-error">{errors.phone}</p> : null}
@@ -209,7 +278,7 @@ export function CareersForm() {
 
       <div>
         <label className="field-label" htmlFor="career-position">
-          Position of Interest <span aria-hidden>*</span>
+          Position Interested In <span aria-hidden>*</span>
         </label>
         <div className="relative">
           <select
@@ -218,6 +287,7 @@ export function CareersForm() {
             value={form.positionOfInterest}
             onChange={(e) => update("positionOfInterest", e.target.value)}
             required
+            disabled={status === "loading"}
           >
             <option value="" disabled>
               Select a position
@@ -239,8 +309,41 @@ export function CareersForm() {
       </div>
 
       <div className="md:col-span-2">
+        <label className="field-label" htmlFor="career-experience">
+          Experience
+        </label>
+        <div className="relative">
+          <Briefcase
+            className="pointer-events-none absolute top-1/2 left-3.5 z-10 h-4 w-4 -translate-y-1/2 text-amber"
+            aria-hidden
+          />
+          <select
+            id="career-experience"
+            className="select-field appearance-none !pl-11 !pr-11"
+            value={form.experience}
+            onChange={(e) => update("experience", e.target.value)}
+            disabled={status === "loading"}
+          >
+            <option value="">Select experience level</option>
+            {experienceOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute top-1/2 right-3.5 h-4 w-4 -translate-y-1/2 text-amber"
+            aria-hidden
+          />
+        </div>
+        {errors.experience ? (
+          <p className="field-error">{errors.experience}</p>
+        ) : null}
+      </div>
+
+      <div className="md:col-span-2">
         <label className="field-label" htmlFor="career-resume">
-          Resume upload <span aria-hidden>*</span>
+          Resume Upload <span aria-hidden>*</span>
         </label>
         <div
           className={cn(
@@ -280,6 +383,7 @@ export function CareersForm() {
               type="file"
               accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               className="sr-only"
+              disabled={status === "loading"}
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null;
                 applyResume(file);
@@ -287,8 +391,9 @@ export function CareersForm() {
             />
             <button
               type="button"
-              className="inline-flex items-center gap-2 rounded-full border border-amber/60 bg-ivory px-4 py-2.5 text-sm text-forest transition-colors hover:border-amber hover:bg-white"
+              className="inline-flex items-center gap-2 rounded-full border border-amber/60 bg-ivory px-4 py-2.5 text-sm text-forest transition-colors hover:border-amber hover:bg-white disabled:opacity-60"
               onClick={() => fileInputRef.current?.click()}
+              disabled={status === "loading"}
             >
               Browse
             </button>
@@ -299,7 +404,7 @@ export function CareersForm() {
 
       <div className="md:col-span-2">
         <label className="field-label" htmlFor="career-message">
-          Message (Optional)
+          Cover Letter / Message <span aria-hidden>*</span>
         </label>
         <div className="relative">
           <MessageSquare
@@ -312,8 +417,11 @@ export function CareersForm() {
             value={form.message}
             onChange={(e) => update("message", e.target.value)}
             placeholder="Share a short note about your experience or interest."
+            required
+            disabled={status === "loading"}
           />
         </div>
+        {errors.message ? <p className="field-error">{errors.message}</p> : null}
       </div>
 
       <div className="honeypot" aria-hidden>
@@ -334,6 +442,7 @@ export function CareersForm() {
             className="mt-1 h-4 w-4 shrink-0 rounded border-[var(--line)] text-forest accent-[var(--forest)]"
             checked={privacy}
             onChange={(e) => setPrivacy(e.target.checked)}
+            disabled={status === "loading"}
           />
           <span>
             I agree that Mono Ingredients may store my details for recruitment
@@ -365,11 +474,11 @@ export function CareersForm() {
         <Button
           type="submit"
           variant="primary"
-          disabled
+          disabled={status === "loading"}
           showArrow={false}
           className="min-w-[14rem]"
         >
-          Submission unavailable
+          {status === "loading" ? "Submitting…" : "Submit Application"}
         </Button>
         <p className="flex max-w-sm items-start gap-2 text-xs leading-relaxed text-muted md:text-right md:text-[0.8125rem]">
           <ShieldCheck
