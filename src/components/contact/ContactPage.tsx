@@ -126,9 +126,9 @@ export function ContactPage() {
                 Business Enquiry
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-muted">
-                Fields marked with * are required. Successful delivery depends on
-                a configured email provider — we do not show a fake success
-                message.
+                Fields marked with * are required. Online submission is
+                temporarily unavailable on this static website — please email us
+                directly. We do not show a fake success message.
               </p>
               <div className="mt-6">
                 <Suspense

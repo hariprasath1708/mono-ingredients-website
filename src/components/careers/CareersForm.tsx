@@ -107,6 +107,8 @@ export function CareersForm() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Static GitHub Pages export has no /api/careers backend.
+    // Do not fake success; keep client validation available for review.
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -115,43 +117,28 @@ export function CareersForm() {
       return;
     }
 
-    setStatus("loading");
-    setMessage("");
-
-    try {
-      const body = new FormData();
-      Object.entries(form).forEach(([key, value]) => body.append(key, value));
-      if (resume) body.append("resume", resume);
-
-      const response = await fetch("/api/careers", {
-        method: "POST",
-        body,
-      });
-      const data = (await response.json()) as { ok: boolean; message: string };
-      if (!response.ok || !data.ok) {
-        setStatus("error");
-        setMessage(
-          data.message ||
-            "Your application could not be sent. Please email us directly.",
-        );
-        return;
-      }
-      setStatus("success");
-      setMessage(data.message);
-      setForm(empty);
-      setResume(null);
-      setPrivacy(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    } catch {
-      setStatus("error");
-      setMessage(
-        "Network error while sending your application. Please try again or email info@monoingredients.com.",
-      );
-    }
+    setStatus("error");
+    setMessage(
+      "Online application submission is temporarily unavailable on this static website. Please email info@monoingredients.com with your resume attached.",
+    );
   }
 
   return (
     <form className="grid gap-4 md:grid-cols-2 md:gap-5" onSubmit={onSubmit} noValidate>
+      <div
+        className="form-status form-status-error md:col-span-2"
+        role="status"
+      >
+        Online application submission is temporarily unavailable. Please email{" "}
+        <a
+          href="mailto:info@monoingredients.com"
+          className="font-medium underline-offset-2 hover:underline"
+        >
+          info@monoingredients.com
+        </a>{" "}
+        with your resume attached. Form fields below are for reference only.
+      </div>
+
       <div>
         <label className="field-label" htmlFor="career-full-name">
           Full Name <span aria-hidden>*</span>
@@ -378,11 +365,11 @@ export function CareersForm() {
         <Button
           type="submit"
           variant="primary"
-          disabled={status === "loading"}
-          showArrow={status !== "loading"}
+          disabled
+          showArrow={false}
           className="min-w-[14rem]"
         >
-          {status === "loading" ? "Submitting…" : "Submit Application"}
+          Submission unavailable
         </Button>
         <p className="flex max-w-sm items-start gap-2 text-xs leading-relaxed text-muted md:text-right md:text-[0.8125rem]">
           <ShieldCheck

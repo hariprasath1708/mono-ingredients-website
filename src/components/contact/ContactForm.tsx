@@ -97,6 +97,8 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Static GitHub Pages export has no /api/contact backend.
+    // Do not fake success; keep client validation available for review.
     const nextErrors = validate();
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -105,33 +107,10 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
       return;
     }
 
-    setStatus("loading");
-    setFeedback("");
-
-    try {
-      const response = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      });
-      const data = (await response.json()) as { ok: boolean; message: string };
-      if (!response.ok || !data.ok) {
-        setStatus("error");
-        setFeedback(
-          data.message ||
-            "Your enquiry could not be sent. Please email us directly.",
-        );
-        return;
-      }
-      setStatus("success");
-      setFeedback(data.message);
-      setForm({ ...empty });
-    } catch {
-      setStatus("error");
-      setFeedback(
-        "Network error while sending your enquiry. Please try again or email info@monoingredients.com.",
-      );
-    }
+    setStatus("error");
+    setFeedback(
+      "Online enquiry submission is temporarily unavailable on this static website. Please email info@monoingredients.com directly with your requirements.",
+    );
   }
 
   return (
@@ -140,6 +119,20 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
       onSubmit={onSubmit}
       noValidate
     >
+      <div
+        className="form-status form-status-error md:col-span-2"
+        role="status"
+      >
+        Online enquiry submission is temporarily unavailable. Please email{" "}
+        <a
+          href="mailto:info@monoingredients.com"
+          className="font-medium underline-offset-2 hover:underline"
+        >
+          info@monoingredients.com
+        </a>{" "}
+        directly. Form fields below are for reference only.
+      </div>
+
       {presetProduct ? (
         <div className="rounded-[0.9rem] border border-amber/35 bg-ivory px-4 py-3 text-sm text-charcoal md:col-span-2">
           Product context: <strong>{presetProduct}</strong>
@@ -316,11 +309,11 @@ function ContactForm({ presetProduct = "" }: { presetProduct?: string }) {
         <Button
           type="submit"
           variant="primary"
-          disabled={status === "loading"}
-          showArrow={status !== "loading"}
+          disabled
+          showArrow={false}
           className="min-w-[12rem]"
         >
-          {status === "loading" ? "Sending enquiry…" : "Send Enquiry"}
+          Submission unavailable
         </Button>
         <p className="flex max-w-sm items-start gap-2 text-xs leading-relaxed text-muted md:text-right md:text-[0.8125rem]">
           <ShieldCheck
